@@ -1,0 +1,35 @@
+# "org" ensures this Service is used with the correct Serverless Framework Access Key.
+org: sipsip
+# "app" enables Serverless Framework Dashboard features and sharing them with other Services.
+app: sip-serverless-demo
+# "service" is the name of this project. This will also be added to your AWS resource names.
+service: sip-data-gateway-v1
+
+provider:
+  name: aws
+  runtime: nodejs22.x
+  region: ap-northeast-1
+   # 这个块现在是空的，部署时会由 CI/CD 动态填充。
+  environment: 
+    DATABASE_URL: ${env:DATABASE_URL}
+
+functions:
+  api-data-gateway-endpoint:
+    handler: ./src/handlers/api-data-gateway.handler
+    events:
+      - httpApi:
+          path: /{proxy+}
+          method: ANY
+
+package:
+  patterns:
+    - 'node_modules/.prisma/client/libquery_engine-linux-musl-openssl-3.0.x.so.node'
+  individually: false
+
+plugins:
+  - serverless-esbuild
+  - serverless-offline
+
+# 不使用内置的 ESBuild
+build:
+  esbuild: false

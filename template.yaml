@@ -1,0 +1,72 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+
+Parameters:
+  Stage:
+    Type: String
+    Default: local
+    AllowedValues:
+      - local
+      - staging
+      - prod
+
+Globals:
+  Function:
+    Timeout: 30
+    Runtime: nodejs22.x
+    MemorySize: 256
+    Architectures:
+      - x86_64
+
+Conditions:
+  IsLocal: !Equals [!Ref Stage, 'local']
+  IsStaging: !Equals [!Ref Stage, 'staging']
+  IsProduction: !Equals [!Ref Stage, 'prod']
+
+Resources:
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist
+      Handler: index.handler
+      Environment:
+        Variables:
+          STAGE: !Ref Stage
+          DATABASE_URL: !If 
+            - IsLocal
+            - "postgresql://wy150150:839123700@192.168.210.129:5432/sip_extension?schema=public"
+            - !If
+              - IsStaging
+              - !Sub '{{resolve:ssm:/sip-okx-integration/${Stage}/database-url:1}}'
+              - !Sub '{{resolve:ssm:/sip-okx-integration/${Stage}/database-url:1}}'
+      Events:
+        RootEvent:
+          Type: HttpApi
+          Properties:
+            Path: /
+            Method: any
+        ApiEvent:
+          Type: HttpApi
+          Properties:
+            Path: /{proxy+}
+            Method: any
+
+  ApiGatewayApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref Stage
+      CorsConfiguration:
+        AllowOrigins:
+          - '*'
+        AllowHeaders:
+          - '*'
+        AllowMethods:
+          - '*'
+
+Outputs:
+  ApiFunction:
+    Description: "API Lambda Function ARN"
+    Value: !GetAtt ApiFunction.Arn
+  ApiEndpoint:
+    Description: "API Gateway endpoint URL"
+    Value: !Sub "https://${ApiGatewayApi}.execute-api.${AWS::Region}.amazonaws.com/${Stage}/" 

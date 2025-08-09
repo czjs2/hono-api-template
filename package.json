@@ -1,0 +1,55 @@
+{
+	"name": "sip-data-gateway",
+	"version": "1.0.0",
+	"description": "AWS Lambda and Hono JS project starter template for serverless framework",
+	"keywords": [
+		"aws-lambda",
+		"typescript",
+		"serverless",
+		"hono"
+	],
+	"author": "Wesley",
+	"license": "MIT",
+	"scripts": {
+
+		"prisma:generate": "prisma generate --schema=./src/prisma/schema.prisma",
+		"prisma:migrate": "prisma migrate dev --schema=./src/prisma/schema.prisma",
+		"prisma:studio": "prisma studio --schema=./src/prisma/schema.prisma",
+		"prisma:migrate:staging": "dotenv -e ./env/staging -- prisma migrate deploy --schema=./src/prisma/schema.prisma",
+		"prisma:migrate:prod": "dotenv -e ./env/prod -- prisma migrate deploy --schema=./src/prisma/schema.prisma",
+		"prisma:setup": "prisma generate",
+
+		"serverless:dev": "serverless offline start --httpPort 3000",
+		"serverless:package": "serverless package",
+		"serverless:deploy": "prisma generate && serverless deploy",
+		
+		"sam:dev": "sam local start-api --warm-containers eager --parameter-overrides \"Stage=local\"",
+		"sam:build": "sam build --skip-pull-image",
+		"sam:package": "sam package --s3-bucket wesley-sam-packages --output-template-file packaged.yaml",
+		"sam:deploy:staging": "sam build && sam deploy --parameter-overrides \"Stage=staging\"",
+		"sam:deploy:prod": "sam build && sam deploy --parameter-overrides \"Stage=prod\""
+		
+	},
+	"prisma": {
+		"schema": "src/prisma/schema.prisma"
+	},
+	"devDependencies": {
+		"@types/node": "^20.11.17",
+		"dotenv-cli": "^8.0.0",
+		"esbuild": "^0.25.8",
+		"prisma": "^6.12.0",
+		"serverless": "^4.5.1",
+		"serverless-esbuild": "^1.55.1",
+		"serverless-offline": "^14.4.0",
+		"source-map-support": "^0.5.21"
+	},
+	"dependencies": {
+		"@hono/swagger-ui": "^0.5.2",
+		"@hono/zod-openapi": "^1.0.2",
+		"@hono/zod-validator": "^0.7.2",
+		"@prisma/client": "^6.12.0",
+		"dotenv": "^17.2.0",
+		"hono": "^4.8.9",
+		"zod": "^4.0.10"
+	}
+}

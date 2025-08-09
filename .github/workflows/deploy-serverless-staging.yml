@@ -1,0 +1,44 @@
+name: Deploy(staging)
+
+on:
+  push:
+    branches:
+      - staging
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    environment: staging
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-node@v3
+        with:
+          node-version: 22
+      - run: npm install
+
+      - name: prisma setup
+        run: prisma generate
+        env:
+          # prisma generate 只需要 DATABASE_URL
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - name: Deploy to Staging via Serverless CLI
+        run: |
+          # 1. 准备参数，将 GitHub secrets 转换成 --param="KEY=VALUE" 格式
+          #    排除 SERVERLESS_ACCESS_KEY，因为它不是 Lambda 的环境变量
+          PARAMS_FROM_SECRETS=$(echo '${{ toJSON(secrets) }}' | jq -r 'to_entries | .[] | select(.key != "SERVERLESS_ACCESS_KEY") | "--param=\"\(.key)=\(.value)\""' | xargs)
+
+          # 2. 准备参数，将 GitHub variables 转换成 --param="KEY=VALUE" 格式
+          PARAMS_FROM_VARS=$(echo '${{ toJSON(vars) }}' | jq -r 'to_entries | .[] | "--param=\"\(.key)=\(.value)\""' | xargs)
+
+          # 3. 执行部署命令，动态传入所有参数
+          #    使用 --stage 标志来明确部署的环境
+          serverless deploy --stage staging --verbose $PARAMS_FROM_SECRETS $PARAMS_FROM_VARS
+        env:
+          # run 环境中只需要提供 Serverless Framework 的访问密钥
+          SERVERLESS_ACCESS_KEY: ${{ secrets.SERVERLESS_ACCESS_KEY }}
+
+
+
