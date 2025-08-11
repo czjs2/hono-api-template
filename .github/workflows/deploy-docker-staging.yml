@@ -1,0 +1,112 @@
+name: Build and Deploy(Staging)
+
+on:
+  push:
+    branches: [staging] # 或者您希望触发部署的分支
+
+permissions:
+  id-token: write # 这是使用OIDC所必需的
+  contents: read
+
+jobs:
+  build-and-push-to-ecr:
+    name: Build and Push to ECR
+    runs-on: ubuntu-latest
+    environment: staging
+    outputs:
+      image_tag: ${{ steps.image_tag.outputs.tag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v3
+        with:
+          role-to-assume: arn:aws:iam::233325048816:role/StagingGithubAction
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2.0.1
+
+      - name: Set image tag
+        id: image_tag
+        run: echo "tag=support-service-$(echo $GITHUB_SHA | cut -c1-7)" >> $GITHUB_OUTPUT
+
+      - name: Build, tag, and push image to Amazon ECR
+        env:
+          IMAGE_TAG: ${{ steps.image_tag.outputs.tag }}
+        run: |
+          docker build -t ${{ vars.ECR_REGISTRY }}/${{ vars.ECR_REPOSITORY }}:$IMAGE_TAG .
+          docker push ${{ vars.ECR_REGISTRY }}/${{ vars.ECR_REPOSITORY }}:$IMAGE_TAG
+
+  deploy-to-ec2:
+    name: Deploy to EC2
+    runs-on: ubuntu-latest
+    needs: build-and-push-to-ecr # 依赖于上一个 job 的成功
+    environment: staging
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v3
+        with:
+          role-to-assume: arn:aws:iam::233325048816:role/StagingGithubAction
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Get ECR login token
+        id: get-ecr-token
+        run: |
+          TOKEN=$(aws ecr get-login-password --region ${{ vars.AWS_REGION }})
+          # 安全地存储token到输出变量
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> $GITHUB_OUTPUT
+
+      - name: Deploy to EC2 instance using SSM
+        run: |
+          # 使用SSM发送命令到EC2实例
+          aws ssm send-command \
+            --instance-ids ${{ vars.EC2_INSTANCE_ID }} \
+            --document-name "AWS-RunShellScript" \
+            --parameters '{
+              "commands": [
+                "# 使用传入的ECR令牌登录",
+                "echo \"${{ steps.get-ecr-token.outputs.token }}\" | docker login --username AWS --password-stdin ${{ vars.ECR_REGISTRY }}",
+                
+                "# 创建docker-compose.yml文件",
+                "cat > /home/ec2-user/deploy/support-service/docker-compose.yml << \"EOF\"",
+                "services:",
+                "  support-service:",
+                "    image: ${{ vars.ECR_REGISTRY }}/${{ vars.ECR_REPOSITORY }}:${{ needs.build-and-push-to-ecr.outputs.image_tag }}",
+                "    restart: always",
+                "    environment:",
+                "      - NODE_ENV=staging",
+                "      - DB_HOST=${{ secrets.DB_HOST }}",
+                "      - DB_PORT=${{ secrets.DB_PORT }}",
+                "      - DB_NAME=${{ secrets.DB_NAME }}",
+                "      - DB_USER=${{ secrets.DB_USER }}",
+                "      - DB_PASSWORD=${{ secrets.DB_PASSWORD }}",
+                "      - DB_SSL=${{ secrets.DB_SSL }}",
+                "      - PORT=${{ vars.PORT }}",
+                "      - WALLET_PRIVATE_KEY=${{ secrets.WALLET_PRIVATE_KEY }}",
+                "    command: sh -c \"pnpm run build:staging && pnpm start\"",
+                "    healthcheck:",
+                "      test: [\"CMD\", \"wget\", \"-qO-\", \"http://localhost:${{vars.PORT}}/health\"]",
+                "      interval: 30s",
+                "      timeout: 10s",
+                "      retries: 3",
+                "      start_period: 10s",
+                "    ports:",
+                "      - \"${{vars.PORT}}:${{vars.PORT}}\"",
+                "    volumes:",
+                "      - /var/log/support-service:/app/logs",
+                "EOF",
+
+                "# 部署",
+                "cd /home/ec2-user/deploy/support-service/",
+                "docker-compose down || true",
+                "docker-compose up -d",
+                "# 清理未使用的镜像",
+                "docker image prune -af"
+              ]
+            }' \
+            --comment "Deploy docker-compose application" \
+            --output text
