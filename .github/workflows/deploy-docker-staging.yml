@@ -22,7 +22,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v3
         with:
-          role-to-assume: arn:aws:iam::233325048816:role/StagingGithubAction
+          role-to-assume: arn:aws:iam::xxxxxxxx:role/StagingGithubAction
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Login to Amazon ECR
@@ -49,7 +49,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v3
         with:
-          role-to-assume: arn:aws:iam::233325048816:role/StagingGithubAction
+          role-to-assume: arn:aws:iam::xxxxxxxx:role/StagingGithubAction
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Get ECR login token
